@@ -3,7 +3,7 @@ import { writeTextFile } from '@tauri-apps/plugin-fs'
 import type { JSONContent } from '@tiptap/react'
 
 /** TipTap JSON → 일반 텍스트 */
-export function toPlainText(doc: JSONContent): string {
+export function toPlainText(doc: JSONContent, forTabTitle = false): string {
   const parts: string[] = []
 
   const walk = (node?: JSONContent) => {
@@ -34,13 +34,18 @@ export function toPlainText(doc: JSONContent): string {
       return
     }
     if (node.type === 'image') {
-      parts.push('[이미지]')
+      parts.push(forTabTitle ? '\n' : '[이미지]')
+      return
+    }
+    if (forTabTitle && node.type === 'linkCard') {
+      parts.push(String(node.attrs?.title || node.attrs?.domain || ''), '\n')
       return
     }
     if (node.content) node.content.forEach(walk)
     if (
       node.type === 'paragraph' ||
       node.type === 'heading' ||
+      (forTabTitle && node.type === 'codeBlock') ||
       node.type === 'listItem' ||
       node.type === 'taskItem' ||
       node.type === 'blockquote'
@@ -126,9 +131,18 @@ export function toMarkdown(doc: JSONContent): string {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
 }
 
+function exportFileName(title: string, extension: string) {
+  // Windows 파일 이름에는 ASCII 제어 문자를 쓸 수 없습니다.
+  // eslint-disable-next-line no-control-regex
+  const filename = Array.from(title.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_'))
+    .slice(0, 80).join('').trim().replace(/\.+$/, '')
+  const reserved = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(filename)
+  return `${reserved ? '_' : ''}${filename || 'memo'}.${extension}`
+}
+
 export async function exportTxt(title: string, doc: JSONContent) {
   const path = await save({
-    defaultPath: `${title || 'memo'}.txt`,
+    defaultPath: exportFileName(title, 'txt'),
     filters: [{ name: 'Text', extensions: ['txt'] }],
   })
   if (!path) return
@@ -137,7 +151,7 @@ export async function exportTxt(title: string, doc: JSONContent) {
 
 export async function exportMd(title: string, doc: JSONContent) {
   const path = await save({
-    defaultPath: `${title || 'memo'}.md`,
+    defaultPath: exportFileName(title, 'md'),
     filters: [{ name: 'Markdown', extensions: ['md'] }],
   })
   if (!path) return

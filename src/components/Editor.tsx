@@ -25,6 +25,14 @@ import {
 import { LinkCard, linkCardWithTrailingParagraph } from './LinkCard'
 import { DeletableTable } from './DeletableTable'
 import { ResizableImage } from './ResizableImage'
+import { Mark } from '@tiptap/core'
+import { DOMParser as ProseMirrorDOMParser } from '@tiptap/pm/model'
+
+const ComplementHighlight = Mark.create({
+  name: 'complementHighlight',
+  parseHTML: () => [{ tag: 'mark[data-complement-highlight]' }],
+  renderHTML: () => ['mark', { 'data-complement-highlight': '' }, 0],
+})
 
 interface EditorProps {
   content: Record<string, unknown>
@@ -49,6 +57,8 @@ export interface EditorApi {
   }) => void
   insertDate: () => void
   toggleBold: () => void
+  toggleHighlight: () => void
+  parseMemoHtml: (html: string) => JSONContent
   toggleTask: () => void
   focusFind: (query: string) => void
   getJSON: () => JSONContent
@@ -117,6 +127,7 @@ export function MemoEditor({
         },
       }),
       LinkCard,
+      ComplementHighlight,
       ResizableImage,
       TableKit.configure({
         table: false,
@@ -405,6 +416,14 @@ export function MemoEditor({
       },
       toggleBold: () => {
         editor.chain().focus().toggleBold().run()
+      },
+      toggleHighlight: () => {
+        editor.chain().focus().toggleMark('complementHighlight').run()
+      },
+      parseMemoHtml: (html) => {
+        const template = document.createElement('template')
+        template.innerHTML = html
+        return ProseMirrorDOMParser.fromSchema(editor.schema).parse(template.content).toJSON()
       },
       toggleTask: () => {
         editor.chain().focus().toggleTaskList().run()

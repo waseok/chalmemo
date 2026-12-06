@@ -19,6 +19,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 
 struct AppStore(Mutex<store::AppState>);
+struct PendingPastes(Mutex<Vec<PastePayload>>);
 
 const QUICK_MEMO_SHORTCUT: &str = "Ctrl+Alt+M";
 static QUICK_MEMO_BUSY: AtomicBool = AtomicBool::new(false);
@@ -33,6 +34,24 @@ struct PastePayload {
     text: Option<String>,
     image_base64: Option<String>,
     error: Option<String>,
+}
+
+#[tauri::command]
+fn take_pending_pastes(window: WebviewWindow, pending: State<'_, PendingPastes>) -> Vec<PastePayload> {
+    if window.label() != "main" {
+        return Vec::new();
+    }
+    std::mem::take(&mut *pending.0.lock().unwrap_or_else(|error| error.into_inner()))
+}
+
+fn queue_paste(app: &AppHandle, payload: PastePayload) {
+    app.state::<PendingPastes>()
+        .0
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .push(payload);
+    let _ = app.emit_to("main", "memo-paste-request", ());
+    let _ = activate_main_window(app);
 }
 
 #[derive(Clone, Serialize)]
@@ -241,8 +260,7 @@ fn emit_clipboard_paste(app: &AppHandle, kind: &str) {
             error: Some(e),
         },
     };
-    let _ = app.emit("memo-paste-request", payload);
-    let _ = activate_main_window(app);
+    queue_paste(app, payload);
 }
 
 fn should_handle_quick_memo(state: ShortcutState) -> bool {
@@ -287,8 +305,7 @@ fn schedule_quick_memo(app: AppHandle) {
                 error: Some(error),
             },
         };
-        let _ = app.emit("memo-paste-request", payload);
-        let _ = activate_main_window(&app);
+        queue_paste(&app, payload);
         QUICK_MEMO_BUSY.store(false, Ordering::SeqCst);
     });
 }
@@ -319,8 +336,10 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(AppStore(Mutex::new(initial.clone())))
+        .manage(PendingPastes(Mutex::new(Vec::new())))
         .invoke_handler(tauri::generate_handler![
             load_app_state,
+            take_pending_pastes,
             save_app_state,
             save_tab_state,
             set_always_on_top,
@@ -338,10 +357,10 @@ pub fn run() {
             // 개발 실행이 시작프로그램에 남으면 재부팅 때 콘솔이 뜹니다.
             // 설치된 앱만 자동 실행하고, 개발 빌드는 등록을 지웁니다.
             let autostart = app.autolaunch();
-            if cfg!(debug_assertions) {
-                let _ = autostart.disable();
-            } else if initial.settings.autostart {
-                let _ = autostart.enable();
+            if !cfg!(debug_assertions) && initial.settings.autostart {
+                if let Err(error) = autostart.enable() {
+                    log::error!("Windows startup registration failed: {error}");
+                }
             }
 
             if let Some(win) = app.get_webview_window("main") {

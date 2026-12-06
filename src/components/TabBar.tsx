@@ -1,5 +1,5 @@
 import { ArrowSquareOut, Plus, X } from '@phosphor-icons/react'
-import type { Tab } from '../lib/types'
+import { PAPERS, PAPER_COLORS, type PaperColor, type Tab } from '../lib/types'
 
 interface TabBarProps {
   tabs: Tab[]
@@ -9,6 +9,8 @@ interface TabBarProps {
   onClose: (id: string) => void
   onDetach: (id: string) => void
   onRename: (id: string, title: string) => void
+  onColorChange: (id: string, color: PaperColor) => void
+  defaultColor: PaperColor
   text: string
   muted: string
   border: string
@@ -23,6 +25,8 @@ export function TabBar({
   onClose,
   onDetach,
   onRename,
+  onColorChange,
+  defaultColor,
   text,
   muted,
   border,
@@ -65,7 +69,19 @@ export function TabBar({
               if (next != null && next.trim()) onRename(tab.id, next.trim())
             }}
           >
-            <span>{tab.title}</span>
+            <span className="tab-title" title={tab.title}>{tab.title}</span>
+            <label className="tab-color" style={{ background: PAPER_COLORS[tab.paperColor ?? defaultColor].bg }}
+              onClick={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}>
+              <select
+                aria-label={`${tab.title} 메모지 색`}
+                title="메모지 색 변경"
+                value={tab.paperColor ?? defaultColor}
+                onChange={(event) => onColorChange(tab.id, event.target.value as PaperColor)}
+              >
+                {PAPERS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
             {!detached ? (
               <button
                 type="button"

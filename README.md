@@ -1,38 +1,30 @@
 # 찰메모
 
-Windows용 로컬 스티키 메모 앱입니다.  
-항상 위 · 탭 · 안전한 클립보드 가져오기 · 링크 미리보기 · 트레이 상주.
-
-## 기능
-
-- 항상 위 창 + 탭 메모
-- 다른 앱에서 선택한 내용을 `Ctrl+Alt+M` 한 번으로 현재 탭에 바로 넣기
-- URL 붙여넣기 시 글 제목·도메인 카드
-- 이미지·계산식·날짜 삽입, TXT/MD/PDF 내보내기
-- 닫아도 트레이에 남음 (로컬 `%APPDATA%\찰메모`)
-- 설정에서 새 버전을 확인하고 앱에서 업데이트
+Windows에서 바로 꺼내 쓰는 로컬 스티키 메모 앱입니다. 메모를 탭으로 정리하고, 자주 보는 탭은 별도 창으로 열어 화면 위에 둘 수 있습니다.
 
 ## 설치
 
-[Releases](https://github.com/waseok/chalmemo/releases)에서 `chalmemo_*_x64-setup.exe`를 받아 설치하세요.  
-Windows WebView2가 필요합니다(Windows 10/11 대부분 기본 포함).
+[GitHub Releases](https://github.com/waseok/chalmemo/releases)에서 `chalmemo_*_x64-setup.exe`를 받아 설치하세요. Windows 10/11과 Microsoft Edge WebView2 런타임이 필요합니다.
 
-이미 0.1.0을 쓰는 중이면 **이번 0.1.1은 한 번만 직접 설치**하면 됩니다. 그다음 버전부터는 앱이 알려줍니다.
+## 사용하기
+
+- **빠른 메모** · 다른 앱에서 내용을 선택하고 `Ctrl+Alt+M`을 누르면 현재 메모에 들어갑니다. 로그인 직후부터 쓰려면 처음 한 번 앱을 실행하고 **설정 → Windows 시작 시 실행**을 켭니다. 새 설치는 이 설정이 기본으로 켜져 있습니다. 창을 닫아도 트레이에 남으며, 트레이에서 **종료**를 누르면 단축키도 꺼집니다.
+- **파일** · 제목 표시줄의 파일 메뉴에서 UTF-8 TXT 또는 Markdown 파일을 새 탭으로 불러오거나, 현재 메모를 TXT·MD·PDF로 내보낼 수 있습니다. PDF는 Windows 인쇄 창에서 PDF 프린터를 선택해 저장합니다.
+- **탭 제목과 색** · 새 탭의 제목은 본문의 첫 단어로 자동 지정됩니다. 탭 이름을 더블클릭해 수정하면 직접 정한 제목을 유지합니다. 탭 옆의 색 견본을 누르면 메모지 색을 바로 바꿀 수 있습니다.
+- **보색 하이라이트** · 본문을 선택하고 형광펜 버튼을 누릅니다. 같은 버튼으로 해제할 수 있고, 탭 색을 바꾸면 하이라이트도 그에 맞춰 바뀝니다.
+- **편집** · 링크 카드, 표, 체크리스트, 이미지, 날짜 삽입과 본문 찾기를 지원합니다. `23*5=` 뒤에 스페이스를 두 번 누르면 결과를 넣습니다.
+- **업데이트** · 설정의 **지금 확인**에서 새 버전을 확인하고 설치할 수 있습니다.
+
+메모와 설정은 `%APPDATA%\찰메모\notes.json`, 첨부 파일은 같은 폴더의 `attachments`에 저장됩니다.
 
 ## 개발
 
-```bash
-npm install
+```powershell
+npm ci
 npm run tauri:dev
 ```
 
-설치형 빌드:
-
-```bash
-npm run tauri:build
-```
-
-산출물: `src-tauri/target/release/bundle/nsis/`
+Windows 설치 파일은 `npm run tauri:build`로 빌드합니다. 결과는 `src-tauri/target/release/bundle/nsis/`에 생성됩니다.
 
 ## 라이선스
 

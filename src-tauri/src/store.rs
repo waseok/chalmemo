@@ -18,6 +18,8 @@ pub struct AppState {
 pub struct Tab {
     pub id: String,
     pub title: String,
+    #[serde(default)]
+    pub manual_title: Option<bool>,
     pub content: Value,
     pub order: u32,
     /// 탭별 포스트잇 색. None이면 기존 전역 설정 색을 사용
@@ -61,7 +63,7 @@ impl Default for Settings {
             shortcut: "Ctrl+Alt+M".into(),
             global_capture: false,
             capture_timestamp: false,
-            autostart: false,
+            autostart: true,
         }
     }
 }
@@ -93,6 +95,7 @@ impl Default for AppState {
             tabs: vec![Tab {
                 id,
                 title: "메모 1".into(),
+                manual_title: Some(false),
                 content: empty_doc(),
                 order: 0,
                 paper_color: None,
