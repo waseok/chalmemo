@@ -16,6 +16,7 @@ export type PaperColor =
 export interface Tab {
   id: string
   title: string
+  manualTitle?: boolean
   // TipTap JSON 문서
   content: Record<string, unknown>
   order: number
@@ -80,3 +81,35 @@ export const PAPER_COLORS: Record<PaperColor, { bg: string; text: string; muted:
   lime: { bg: '#1C3328', text: '#F3E8C8', muted: '#A8B89A', border: 'rgba(255,255,255,0.12)' },
   dark: { bg: '#2F3437', text: '#F7F6F3', muted: '#A0A0A0', border: 'rgba(255,255,255,0.1)' },
 }
+
+export const PAPER_HIGHLIGHTS: Record<PaperColor, string> = {
+  yellow: '#C3BEFF',
+  cream: '#B7D8FF',
+  green: '#F2B6E5',
+  pink: '#A4E2B8',
+  blue: '#FFD099',
+  purple: '#F4DC84',
+  orange: '#A4D7FF',
+  neonYellow: '#C0A9FF',
+  neonGreen: '#F0ABFF',
+  neonPink: '#9BEAB8',
+  neonCyan: '#FFB1A0',
+  lime: '#F4B3D0',
+  dark: '#FFD088',
+}
+
+export const PAPERS: { id: PaperColor; label: string }[] = [
+  { id: 'yellow', label: '노랑' },
+  { id: 'cream', label: '미색' },
+  { id: 'green', label: '연녹' },
+  { id: 'pink', label: '분홍' },
+  { id: 'blue', label: '하늘' },
+  { id: 'purple', label: '보라' },
+  { id: 'orange', label: '주황' },
+  { id: 'neonYellow', label: '형광 노랑' },
+  { id: 'neonGreen', label: '형광 초록' },
+  { id: 'neonPink', label: '형광 분홍' },
+  { id: 'neonCyan', label: '형광 하늘' },
+  { id: 'lime', label: '칠판' },
+  { id: 'dark', label: '다크' },
+]

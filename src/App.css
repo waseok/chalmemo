@@ -45,6 +45,27 @@ body {
   transform: scale(0.98);
 }
 
+@media (max-width: 390px) {
+  .titlebar button {
+    padding-inline: 3px !important;
+  }
+  .titlebar strong {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 350px) {
+  .titlebar {
+    padding-inline: 4px !important;
+  }
+  .titlebar > div {
+    gap: 1px !important;
+  }
+  .titlebar button {
+    padding-inline: 1px !important;
+  }
+}
+
 @media print {
   .titlebar,
   footer,
@@ -54,4 +75,35 @@ body {
   .app-shell {
     background: white !important;
   }
+}
+.tab-title {
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab-color {
+  position: relative;
+  flex: 0 0 14px;
+  height: 14px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+
+.tab-color select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tab-color:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+mark[data-complement-highlight] {
+  background: var(--memo-highlight);
+  color: var(--memo-highlight-text);
 }

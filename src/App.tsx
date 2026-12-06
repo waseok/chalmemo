@@ -3,24 +3,28 @@ import { getVersion } from '@tauri-apps/api/app'
 import { listen } from '@tauri-apps/api/event'
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart'
+import { disable, enable } from '@tauri-apps/plugin-autostart'
 import { readImage, readText, writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { MemoEditor, type EditorApi } from './components/Editor'
 import { FindBar } from './components/FindBar'
 import { SettingsPanel } from './components/Settings'
 import { TabBar } from './components/TabBar'
 import { TitleBar } from './components/TitleBar'
 import { exportMd, exportPdf, exportTxt } from './lib/export'
+import { openMemoFile } from './lib/import'
+import { automaticTabTitle, restoreTabTitles } from './lib/tabTitle'
 import { extractSingleUrl, resolveLinkMetadata } from './lib/linkMetadata'
 import { contentFromPlainTextWithTables } from './lib/tablePaste'
 import { isRestorableWindowBounds } from './lib/windowBounds'
 import {
   EMPTY_DOC,
+  PAPER_HIGHLIGHTS,
   PAPER_COLORS,
   type AppState,
   type PasteRequest,
+  type PaperColor,
   type Settings,
   type Tab,
 } from './lib/types'
@@ -109,7 +113,9 @@ export default function App() {
   const [bootError, setBootError] = useState('')
   const [showSettings, setShowSettings] = useState(false)
   const [showFind, setShowFind] = useState(false)
-  const [showExport, setShowExport] = useState(false)
+  const [showFiles, setShowFiles] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [editorReady, setEditorReady] = useState(false)
   const [findQuery, setFindQuery] = useState('')
   const [charCount, setCharCount] = useState(0)
   const [copied, setCopied] = useState(false)
@@ -125,7 +131,7 @@ export default function App() {
   const [detachedWindowError, setDetachedWindowError] = useState<string | null>(null)
   const editorApi = useRef<EditorApi | null>(null)
   const saveTimer = useRef<number | null>(null)
-  const tabSaveTimer = useRef<number | null>(null)
+  const tabSaveTimers = useRef(new Map<string, number>())
   const stateRef = useRef<AppState | null>(null)
 
   useEffect(() => {
@@ -154,16 +160,18 @@ export default function App() {
     }
     stateRef.current = next
     setState(next)
-    if (tabSaveTimer.current) window.clearTimeout(tabSaveTimer.current)
-    tabSaveTimer.current = window.setTimeout(() => {
-      void invoke('save_tab_state', { tab })
-    }, 400)
+    window.clearTimeout(tabSaveTimers.current.get(tab.id))
+    tabSaveTimers.current.set(tab.id, window.setTimeout(() => {
+      tabSaveTimers.current.delete(tab.id)
+      if (!stateRef.current?.tabs.some((item) => item.id === tab.id)) return
+      void invoke('save_tab_state', { tab }).catch((error) => setActionError(String(error)))
+    }, 400))
   }, [])
 
   useEffect(() => {
     void (async () => {
       try {
-        const loaded = await invoke<AppState>('load_app_state')
+        const loaded = restoreTabTitles(await invoke<AppState>('load_app_state'))
         stateRef.current = loaded
         setState(loaded)
         if (DETACHED_TAB_ID) return
@@ -171,16 +179,6 @@ export default function App() {
           const smokeTab =
             loaded.tabs.find((tab) => tab.id === loaded.activeTabId) ?? loaded.tabs[0]
           if (smokeTab) await openDetachedWindow(smokeTab, loaded.settings.alwaysOnTop)
-        }
-        if (import.meta.env.DEV) {
-          // 개발 실행을 시작프로그램에 넣으면 재부팅 때 터미널이 뜹니다.
-          await disable()
-        } else {
-          const auto = await isEnabled()
-          if (auto !== loaded.settings.autostart) {
-            if (loaded.settings.autostart) await enable()
-            else await disable()
-          }
         }
         // 서명되지 않은 앱이 시작하자마자 인터넷에 접속하면 V3 같은 보안
         // 프로그램이 실행을 가로막을 수 있습니다. 업데이트는 설정에서
@@ -200,8 +198,9 @@ export default function App() {
       // 저장을 요청한 창은 이미 최신 상태입니다. 같은 내용을 400ms 뒤 다시
       // 주입하면 IME 조합과 커서가 흔들릴 수 있으므로 다른 창의 변경만 받습니다.
       if (event.payload.sourceWindowLabel === CURRENT_WINDOW_LABEL) return
-      stateRef.current = event.payload.state
-      setState(event.payload.state)
+      const next = restoreTabTitles(event.payload.state)
+      stateRef.current = next
+      setState(next)
     }).then((fn) => {
       if (!alive) fn()
       else unlisten = fn
@@ -223,9 +222,20 @@ export default function App() {
   const paper = PAPER_COLORS[currentPaperColor]
 
   const updateSettings = async (partial: Partial<Settings>) => {
-    if (!state) return
-    const settings = { ...state.settings, ...partial }
-    const next = { ...state, settings }
+    if (partial.autostart !== undefined && !import.meta.env.DEV) {
+      try {
+        if (partial.autostart) await enable()
+        else await disable()
+      } catch (error) {
+        setShowSettings(false)
+        setActionError(`Windows 시작 설정을 변경하지 못했습니다. ${String(error)}`)
+        return
+      }
+    }
+    const current = stateRef.current
+    if (!current) return
+    const settings = { ...current.settings, ...partial }
+    const next = { ...current, settings }
     persist(next)
 
     if (partial.alwaysOnTop !== undefined) {
@@ -234,19 +244,6 @@ export default function App() {
     if (partial.opacity !== undefined) {
       await invoke('set_window_opacity', { opacity: settings.opacity })
     }
-    if (partial.autostart !== undefined) {
-      try {
-        if (import.meta.env.DEV) {
-          await disable()
-        } else if (settings.autostart) {
-          await enable()
-        } else {
-          await disable()
-        }
-      } catch {
-        /* ignore */
-      }
-    }
   }
 
   const updateTabContent = useCallback((content: Record<string, unknown>) => {
@@ -254,7 +251,8 @@ export default function App() {
     if (!current) return
     const tab = current.tabs.find((item) => item.id === (DETACHED_TAB_ID ?? current.activeTabId))
     if (!tab) return
-    persistTab({ ...tab, content })
+    const title = tab.manualTitle ? tab.title : automaticTabTitle(content, tab.order)
+    persistTab({ ...tab, content, title })
     const text = editorApi.current?.getText() ?? ''
     setCharCount(text.replace(/\s/g, '').length)
   }, [persistTab])
@@ -264,12 +262,44 @@ export default function App() {
     const tab: Tab = {
       id: uid(),
       title: `메모 ${state.tabs.length + 1}`,
+      manualTitle: false,
       content: EMPTY_DOC,
       order: state.tabs.length,
       paperColor: activeTab?.paperColor ?? state.settings.paperColor,
       stickyBlockIndex: 0,
     }
     persist({ ...state, tabs: [...state.tabs, tab], activeTabId: tab.id })
+  }
+
+  const importMemo = async () => {
+    setActionError('')
+    try {
+      const file = await openMemoFile()
+      if (!file) return
+      const current = stateRef.current
+      const editor = editorApi.current
+      if (!current || !editor) throw new Error('편집기가 준비된 뒤 다시 시도하세요.')
+      const content = file.html !== undefined ? editor.parseMemoHtml(file.html) : file.content
+      const order = current.tabs.length
+      const tab: Tab = {
+        id: uid(),
+        title: automaticTabTitle(content, order),
+        manualTitle: false,
+        content,
+        order,
+        paperColor: current.tabs.find((item) => item.id === current.activeTabId)?.paperColor ?? current.settings.paperColor,
+        stickyBlockIndex: 0,
+      }
+      persist({ ...current, tabs: [...current.tabs, tab], activeTabId: tab.id })
+      setShowFiles(false)
+    } catch (error) {
+      setActionError(`파일을 불러오지 못했습니다. ${String(error)}`)
+    }
+  }
+
+  const changePaperColor = (id: string, paperColor: PaperColor) => {
+    const tab = stateRef.current?.tabs.find((item) => item.id === id)
+    if (tab) persistTab({ ...tab, paperColor })
   }
 
   const closeTab = (id: string) => {
@@ -305,7 +335,7 @@ export default function App() {
 
       // Rust에서 이미 캡처한 내용이 있으면 그걸 씁니다 (스테일 클립보드 방지)
       if (payload?.error) {
-        console.warn(payload.error)
+        setActionError(payload.error)
         return
       }
       if (payload?.contentKind === 'text' && payload.text?.trim()) {
@@ -358,32 +388,39 @@ export default function App() {
         /* 이미지 없음 */
       }
     } catch (err) {
-      console.error(err)
+      setActionError(`내용을 넣지 못했습니다. ${String(err)}`)
     }
   }, [])
 
   const handlePasteRef = useRef(handlePasteToMemo)
   handlePasteRef.current = handlePasteToMemo
 
-  // 리스너는 한 번만 등록 (StrictMode/의존성 변경으로 2번 붙는 것 방지)
+  // 편집기가 준비되기 전에 들어온 요청도 백엔드 큐에서 받아 처리합니다.
   useEffect(() => {
-    if (DETACHED_TAB_ID) return
+    if (DETACHED_TAB_ID || !editorReady) return
     let alive = true
     let unlisten: (() => void) | undefined
-    void listen<PasteRequest>('memo-paste-request', (event) => {
-      void handlePasteRef.current(undefined, event.payload)
-    }).then((fn) => {
+    let pending = Promise.resolve()
+    const drain = () => {
+      pending = pending.then(async () => {
+        if (!alive) return
+        const requests = await invoke<PasteRequest[]>('take_pending_pastes')
+        for (const request of requests) await handlePasteRef.current(undefined, request)
+      }).catch((error) => setActionError(String(error)))
+    }
+    void listen('memo-paste-request', drain).then((fn) => {
       if (!alive) {
         fn()
         return
       }
       unlisten = fn
-    })
+      drain()
+    }).catch((error) => setActionError(String(error)))
     return () => {
       alive = false
       unlisten?.()
     }
-  }, [])
+  }, [editorReady])
 
   // 앱 단축키
   useEffect(() => {
@@ -498,7 +535,9 @@ export default function App() {
         background: paper.bg,
         color: paper.text,
         opacity: state.settings.opacity,
-      }}
+        '--memo-highlight': PAPER_HIGHLIGHTS[currentPaperColor],
+        '--memo-highlight-text': '#171824',
+      } as CSSProperties}
     >
       <TitleBar
         alwaysOnTop={state.settings.alwaysOnTop}
@@ -508,7 +547,7 @@ export default function App() {
         onTogglePin={() => void updateSettings({ alwaysOnTop: !state.settings.alwaysOnTop })}
         onOpenSettings={() => setShowSettings(true)}
         onFind={() => setShowFind(true)}
-        onExportMenu={() => setShowExport((v) => !v)}
+        onFileMenu={() => setShowFiles((v) => !v)}
         onPasteToMemo={() => void handlePasteToMemo()}
         onCopyAll={() => {
           const body = editorApi.current?.getCopyText?.() ?? editorApi.current?.getText() ?? ''
@@ -520,6 +559,7 @@ export default function App() {
         }}
         onInsertDate={() => editorApi.current?.insertDate()}
         onToggleBold={() => editorApi.current?.toggleBold()}
+        onToggleHighlight={() => editorApi.current?.toggleHighlight()}
         onMinimize={() => void getCurrentWindow().hide()}
         onToggleMaximize={() => void getCurrentWindow().toggleMaximize()}
         onClose={() =>
@@ -575,7 +615,7 @@ export default function App() {
         </div>
       )}
 
-      {showExport && (
+      {showFiles && (
         <div
           style={{
             display: 'flex',
@@ -585,7 +625,10 @@ export default function App() {
             fontSize: 12,
           }}
         >
-          <button type="button" className="chip" onClick={() => void exportTxt(activeTab.title, activeTab.content as never)}>
+          {!DETACHED_TAB_ID && <button type="button" className="chip" onClick={() => void importMemo()}>
+            불러오기
+          </button>}
+          <button type="button" className="chip" title="TXT 내보내기" onClick={() => void exportTxt(activeTab.title, activeTab.content as never)}>
             TXT
           </button>
           <button type="button" className="chip" onClick={() => void exportMd(activeTab.title, activeTab.content as never)}>
@@ -594,7 +637,7 @@ export default function App() {
           <button type="button" className="chip" onClick={() => exportPdf()}>
             PDF
           </button>
-          <button type="button" className="chip" onClick={() => setShowExport(false)}>
+          <button type="button" className="chip" onClick={() => setShowFiles(false)}>
             닫기
           </button>
         </div>
@@ -607,6 +650,8 @@ export default function App() {
         muted={paper.muted}
         border={paper.border}
         detached={Boolean(DETACHED_TAB_ID)}
+        defaultColor={state.settings.paperColor}
+        onColorChange={changePaperColor}
         onSelect={(id) => {
           if (!DETACHED_TAB_ID) persist({ ...state, activeTabId: id })
         }}
@@ -621,12 +666,12 @@ export default function App() {
           })
         }}
         onRename={(id, title) => {
-          const tab = state.tabs.find((item) => item.id === id)
-          if (tab) persistTab({ ...tab, title })
+          const tab = stateRef.current?.tabs.find((item) => item.id === id)
+          if (tab) persistTab({ ...tab, title, manualTitle: true })
         }}
       />
 
-      {detachedWindowError && (
+      {(actionError || detachedWindowError) && (
         <div
           style={{
             display: 'flex',
@@ -638,8 +683,8 @@ export default function App() {
             fontSize: 12,
           }}
         >
-          <span style={{ flex: 1 }}>{detachedWindowError}</span>
-          <button type="button" className="chip" onClick={() => setDetachedWindowError(null)}>
+          <span role="alert" style={{ flex: 1 }}>{actionError || detachedWindowError}</span>
+          <button type="button" className="chip" onClick={() => { setActionError(''); setDetachedWindowError(null) }}>
             닫기
           </button>
         </div>
@@ -671,6 +716,7 @@ export default function App() {
         onChange={updateTabContent}
         onReady={(api) => {
           editorApi.current = api
+          setEditorReady(true)
           setCharCount(api.getText().replace(/\s/g, '').length)
         }}
       />
@@ -703,7 +749,7 @@ export default function App() {
           border={paper.border}
           bg={paper.bg}
           onChange={(p) => void updateSettings(p)}
-          onPaperColorChange={(color) => persistTab({ ...activeTab, paperColor: color })}
+          onPaperColorChange={(color) => changePaperColor(activeTab.id, color)}
           onClose={() => setShowSettings(false)}
           onCheckUpdate={async () => {
             const info = await invoke<{

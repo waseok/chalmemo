@@ -1,9 +1,11 @@
 import {
   CalendarBlank,
   ClipboardText,
+  CopySimple,
   CornersOut,
   Export as ExportIcon,
   GearSix,
+  Highlighter,
   MagnifyingGlass,
   Minus,
   PushPin,
@@ -17,11 +19,12 @@ interface TitleBarProps {
   onTogglePin: () => void
   onOpenSettings: () => void
   onFind: () => void
-  onExportMenu: () => void
+  onFileMenu: () => void
   onPasteToMemo: () => void
   onCopyAll: () => void
   onInsertDate: () => void
   onToggleBold: () => void
+  onToggleHighlight: () => void
   onMinimize: () => void
   onToggleMaximize: () => void
   onClose: () => void
@@ -35,11 +38,12 @@ export function TitleBar({
   onTogglePin,
   onOpenSettings,
   onFind,
-  onExportMenu,
+  onFileMenu,
   onPasteToMemo,
   onCopyAll,
   onInsertDate,
   onToggleBold,
+  onToggleHighlight,
   onMinimize,
   onToggleMaximize,
   onClose,
@@ -81,18 +85,22 @@ export function TitleBar({
         <button type="button" style={btn} title="굵게 (Ctrl+B)" onClick={onToggleBold}>
           <TextB size={16} weight="bold" />
         </button>
-        <button type="button" style={btn} title="메모에 붙여넣기" onClick={onPasteToMemo}>
-          붙여넣기
+        <button type="button" style={btn} title="보색 하이라이트" aria-label="보색 하이라이트"
+          onMouseDown={(event) => event.preventDefault()} onClick={onToggleHighlight}>
+          <Highlighter size={16} weight="bold" />
+        </button>
+        <button type="button" style={btn} title="메모에 붙여넣기" aria-label="메모에 붙여넣기" onClick={onPasteToMemo}>
+          <ClipboardText size={16} weight="bold" />
         </button>
         <button type="button" style={btn} title="이 탭 전체 복사" onClick={onCopyAll}>
-          <ClipboardText size={16} weight="bold" />
+          <CopySimple size={16} weight="bold" />
         </button>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
         <button type="button" style={btn} title="찾기" onClick={onFind}>
           <MagnifyingGlass size={16} weight="bold" />
         </button>
-        <button type="button" style={btn} title="내보내기" onClick={onExportMenu}>
+        <button type="button" style={btn} title="파일 가져오기 및 내보내기" aria-label="파일 가져오기 및 내보내기" onClick={onFileMenu}>
           <ExportIcon size={16} weight="bold" />
         </button>
         <button

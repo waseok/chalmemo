@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { PAPER_COLORS, type PaperColor, type Settings } from '../lib/types'
+import { PAPERS, PAPER_COLORS, type PaperColor, type Settings } from '../lib/types'
 
 interface SettingsPanelProps {
   appVersion: string
@@ -14,22 +14,6 @@ interface SettingsPanelProps {
   onClose: () => void
   onCheckUpdate: () => Promise<string>
 }
-
-const PAPERS: { id: PaperColor; label: string }[] = [
-  { id: 'yellow', label: '노랑' },
-  { id: 'cream', label: '미색' },
-  { id: 'green', label: '연녹' },
-  { id: 'pink', label: '분홍' },
-  { id: 'blue', label: '하늘' },
-  { id: 'purple', label: '보라' },
-  { id: 'orange', label: '주황' },
-  { id: 'neonYellow', label: '형광 노랑' },
-  { id: 'neonGreen', label: '형광 초록' },
-  { id: 'neonPink', label: '형광 분홍' },
-  { id: 'neonCyan', label: '형광 하늘' },
-  { id: 'lime', label: '칠판' },
-  { id: 'dark', label: '다크' },
-]
 
 export function SettingsPanel({
   appVersion,
