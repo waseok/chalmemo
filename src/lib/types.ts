@@ -17,6 +17,7 @@ export interface Tab {
   id: string
   title: string
   manualTitle?: boolean
+  filePath?: string | null
   // TipTap JSON 문서
   content: Record<string, unknown>
   order: number

@@ -1,4 +1,4 @@
-import { ArrowSquareOut, Plus, X } from '@phosphor-icons/react'
+import { ArrowSquareOut, CaretDown, Palette, Plus, X } from '@phosphor-icons/react'
 import { PAPERS, PAPER_COLORS, type PaperColor, type Tab } from '../lib/types'
 
 interface TabBarProps {
@@ -70,9 +70,13 @@ export function TabBar({
             }}
           >
             <span className="tab-title" title={tab.title}>{tab.title}</span>
-            <label className="tab-color" style={{ background: PAPER_COLORS[tab.paperColor ?? defaultColor].bg }}
+            <label className="tab-color"
               onClick={(event) => event.stopPropagation()}
               onDoubleClick={(event) => event.stopPropagation()}>
+              <Palette size={14} aria-hidden="true" />
+              <span aria-hidden="true">색</span>
+              <span className="tab-color-swatch" aria-hidden="true" style={{ background: PAPER_COLORS[tab.paperColor ?? defaultColor].bg }} />
+              <CaretDown size={9} aria-hidden="true" />
               <select
                 aria-label={`${tab.title} 메모지 색`}
                 title="메모지 색 변경"

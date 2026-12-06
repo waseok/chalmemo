@@ -6,6 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { disable, enable } from '@tauri-apps/plugin-autostart'
 import { readImage, readText, writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { openUrl } from '@tauri-apps/plugin-opener'
+import { FloppyDisk, FloppyDiskBack, FolderOpen } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { MemoEditor, type EditorApi } from './components/Editor'
 import { FindBar } from './components/FindBar'
@@ -13,7 +14,7 @@ import { SettingsPanel } from './components/Settings'
 import { TabBar } from './components/TabBar'
 import { TitleBar } from './components/TitleBar'
 import { exportMd, exportPdf, exportTxt } from './lib/export'
-import { openMemoFile } from './lib/import'
+import { openMemoFile, saveMemoFile } from './lib/import'
 import { automaticTabTitle, restoreTabTitles } from './lib/tabTitle'
 import { extractSingleUrl, resolveLinkMetadata } from './lib/linkMetadata'
 import { contentFromPlainTextWithTables } from './lib/tablePaste'
@@ -113,7 +114,10 @@ export default function App() {
   const [bootError, setBootError] = useState('')
   const [showSettings, setShowSettings] = useState(false)
   const [showFind, setShowFind] = useState(false)
-  const [showFiles, setShowFiles] = useState(false)
+  const [showExport, setShowExport] = useState(false)
+  const [fileStatus, setFileStatus] = useState<{ tabId: string; message: string } | null>(null)
+  const [fileBusy, setFileBusy] = useState(false)
+  const fileBusyRef = useRef(false)
   const [actionError, setActionError] = useState('')
   const [editorReady, setEditorReady] = useState(false)
   const [findQuery, setFindQuery] = useState('')
@@ -272,7 +276,11 @@ export default function App() {
   }
 
   const importMemo = async () => {
+    if (fileBusyRef.current) return
+    fileBusyRef.current = true
+    setFileBusy(true)
     setActionError('')
+    setFileStatus(null)
     try {
       const file = await openMemoFile()
       if (!file) return
@@ -285,15 +293,41 @@ export default function App() {
         id: uid(),
         title: automaticTabTitle(content, order),
         manualTitle: false,
+        filePath: file.path,
         content,
         order,
         paperColor: current.tabs.find((item) => item.id === current.activeTabId)?.paperColor ?? current.settings.paperColor,
         stickyBlockIndex: 0,
       }
       persist({ ...current, tabs: [...current.tabs, tab], activeTabId: tab.id })
-      setShowFiles(false)
     } catch (error) {
       setActionError(`파일을 불러오지 못했습니다. ${String(error)}`)
+    } finally {
+      fileBusyRef.current = false
+      setFileBusy(false)
+    }
+  }
+
+  const saveMemo = async (saveAs = false) => {
+    const current = stateRef.current
+    const tab = current?.tabs.find((item) => item.id === (DETACHED_TAB_ID ?? current.activeTabId))
+    const editor = editorApi.current
+    if (!tab || !editor || fileBusyRef.current) return
+    fileBusyRef.current = true
+    setFileBusy(true)
+    setActionError('')
+    setFileStatus(null)
+    try {
+      const path = await saveMemoFile(tab.title, editor.getJSON(), editor.getHTML(), tab.filePath, saveAs)
+      if (!path) return
+      const latest = stateRef.current?.tabs.find((item) => item.id === tab.id)
+      if (latest && latest.filePath !== path) persistTab({ ...latest, filePath: path })
+      setFileStatus({ tabId: tab.id, message: `${path.split(/[\\/]/).pop()} 저장됨` })
+    } catch (error) {
+      setActionError(`파일을 저장하지 못했습니다. ${String(error)}`)
+    } finally {
+      fileBusyRef.current = false
+      setFileBusy(false)
     }
   }
 
@@ -425,7 +459,22 @@ export default function App() {
   // 앱 단축키
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!state) return
+      if (!state || e.isComposing || e.defaultPrevented) return
+      const alt = e.altKey && !e.ctrlKey && !e.metaKey
+      const ctrl = e.ctrlKey && !e.altKey && !e.metaKey
+      if (alt && e.code === 'KeyB' && !showSettings) {
+        e.preventDefault()
+        if (!e.repeat && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) {
+          if (e.shiftKey) editorApi.current?.toggleBold()
+          else editorApi.current?.toggleHighlight()
+        }
+        return
+      }
+      if (!e.shiftKey && ((alt && (e.code === 'KeyS' || e.code === 'KeyV')) || (ctrl && e.code === 'KeyS'))) {
+        e.preventDefault()
+        if (!e.repeat) void saveMemo(alt && e.code === 'KeyV')
+        return
+      }
       if (DETACHED_TAB_ID && e.ctrlKey && e.key.toLowerCase() === 'w') {
         e.preventDefault()
         void getCurrentWindow().close()
@@ -454,7 +503,7 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state])
+  }, [state, showSettings])
 
   // 창 위치/크기 저장
   useEffect(() => {
@@ -535,6 +584,7 @@ export default function App() {
         background: paper.bg,
         color: paper.text,
         opacity: state.settings.opacity,
+        '--memo-border': paper.border,
         '--memo-highlight': PAPER_HIGHLIGHTS[currentPaperColor],
         '--memo-highlight-text': '#171824',
       } as CSSProperties}
@@ -547,7 +597,7 @@ export default function App() {
         onTogglePin={() => void updateSettings({ alwaysOnTop: !state.settings.alwaysOnTop })}
         onOpenSettings={() => setShowSettings(true)}
         onFind={() => setShowFind(true)}
-        onFileMenu={() => setShowFiles((v) => !v)}
+        onExportMenu={() => setShowExport((v) => !v)}
         onPasteToMemo={() => void handlePasteToMemo()}
         onCopyAll={() => {
           const body = editorApi.current?.getCopyText?.() ?? editorApi.current?.getText() ?? ''
@@ -566,6 +616,18 @@ export default function App() {
           void (DETACHED_TAB_ID ? getCurrentWindow().close() : getCurrentWindow().hide())
         }
       />
+
+      <div className="file-actions" role="group" aria-label="메모 파일">
+        {!DETACHED_TAB_ID && <button type="button" className="chip" disabled={fileBusy} onClick={() => void importMemo()}>
+          <FolderOpen size={14} aria-hidden="true" /> 불러오기
+        </button>}
+        <button type="button" className="chip" title="저장 (Ctrl+S / Alt+S)" disabled={fileBusy} onClick={() => void saveMemo()}>
+          <FloppyDisk size={14} aria-hidden="true" /> 저장
+        </button>
+        <button type="button" className="chip" title="다른 이름으로 저장 (Alt+V)" disabled={fileBusy} onClick={() => void saveMemo(true)}>
+          <FloppyDiskBack size={14} aria-hidden="true" /> 다른 이름으로 저장
+        </button>
+      </div>
 
       {!DETACHED_TAB_ID && updateInfo?.available && (
         <div
@@ -615,7 +677,7 @@ export default function App() {
         </div>
       )}
 
-      {showFiles && (
+      {showExport && (
         <div
           style={{
             display: 'flex',
@@ -625,9 +687,6 @@ export default function App() {
             fontSize: 12,
           }}
         >
-          {!DETACHED_TAB_ID && <button type="button" className="chip" onClick={() => void importMemo()}>
-            불러오기
-          </button>}
           <button type="button" className="chip" title="TXT 내보내기" onClick={() => void exportTxt(activeTab.title, activeTab.content as never)}>
             TXT
           </button>
@@ -637,7 +696,7 @@ export default function App() {
           <button type="button" className="chip" onClick={() => exportPdf()}>
             PDF
           </button>
-          <button type="button" className="chip" onClick={() => setShowFiles(false)}>
+          <button type="button" className="chip" onClick={() => setShowExport(false)}>
             닫기
           </button>
         </div>
@@ -731,10 +790,10 @@ export default function App() {
           justifyContent: 'space-between',
         }}
       >
-        <span>
+        <span role="status" title={activeTab.filePath ?? undefined}>
           {copied
             ? '복사됨'
-            : `${charCount}자${(activeTab.stickyBlockIndex ?? 0) > 0 ? ` · ${activeTab.stickyBlockIndex}번째 문단 고정` : ''}`}
+            : fileStatus?.tabId === activeTab.id ? fileStatus.message : `${charCount}자${(activeTab.stickyBlockIndex ?? 0) > 0 ? ` · ${activeTab.stickyBlockIndex}번째 문단 고정` : ''}`}
         </span>
         <span>{state.settings.alwaysOnTop ? '항상 위' : '일반'}</span>
       </footer>

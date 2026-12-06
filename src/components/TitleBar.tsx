@@ -19,7 +19,7 @@ interface TitleBarProps {
   onTogglePin: () => void
   onOpenSettings: () => void
   onFind: () => void
-  onFileMenu: () => void
+  onExportMenu: () => void
   onPasteToMemo: () => void
   onCopyAll: () => void
   onInsertDate: () => void
@@ -38,7 +38,7 @@ export function TitleBar({
   onTogglePin,
   onOpenSettings,
   onFind,
-  onFileMenu,
+  onExportMenu,
   onPasteToMemo,
   onCopyAll,
   onInsertDate,
@@ -82,10 +82,11 @@ export function TitleBar({
         <button type="button" style={btn} title="오늘 날짜 넣기" onClick={onInsertDate}>
           <CalendarBlank size={16} weight="bold" />
         </button>
-        <button type="button" style={btn} title="굵게 (Ctrl+B)" onClick={onToggleBold}>
+        <button type="button" style={btn} title="굵게 (Alt+Shift+B)" aria-label="굵게"
+          onMouseDown={(event) => event.preventDefault()} onClick={onToggleBold}>
           <TextB size={16} weight="bold" />
         </button>
-        <button type="button" style={btn} title="보색 하이라이트" aria-label="보색 하이라이트"
+        <button type="button" style={btn} title="보색 하이라이트 (Alt+B)" aria-label="보색 하이라이트"
           onMouseDown={(event) => event.preventDefault()} onClick={onToggleHighlight}>
           <Highlighter size={16} weight="bold" />
         </button>
@@ -100,7 +101,7 @@ export function TitleBar({
         <button type="button" style={btn} title="찾기" onClick={onFind}>
           <MagnifyingGlass size={16} weight="bold" />
         </button>
-        <button type="button" style={btn} title="파일 가져오기 및 내보내기" aria-label="파일 가져오기 및 내보내기" onClick={onFileMenu}>
+        <button type="button" style={btn} title="내보내기" aria-label="내보내기" onClick={onExportMenu}>
           <ExportIcon size={16} weight="bold" />
         </button>
         <button

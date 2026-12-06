@@ -3,7 +3,7 @@ import { writeTextFile } from '@tauri-apps/plugin-fs'
 import type { JSONContent } from '@tiptap/react'
 
 /** TipTap JSON → 일반 텍스트 */
-export function toPlainText(doc: JSONContent, forTabTitle = false): string {
+export function toPlainText(doc: JSONContent, forTabTitle = false, preserveWhitespace = false): string {
   const parts: string[] = []
 
   const walk = (node?: JSONContent) => {
@@ -37,8 +37,8 @@ export function toPlainText(doc: JSONContent, forTabTitle = false): string {
       parts.push(forTabTitle ? '\n' : '[이미지]')
       return
     }
-    if (forTabTitle && node.type === 'linkCard') {
-      parts.push(String(node.attrs?.title || node.attrs?.domain || ''), '\n')
+    if ((forTabTitle || preserveWhitespace) && node.type === 'linkCard') {
+      parts.push(String((preserveWhitespace ? node.attrs?.href : node.attrs?.title) || node.attrs?.domain || ''), '\n')
       return
     }
     if (node.content) node.content.forEach(walk)
@@ -55,6 +55,7 @@ export function toPlainText(doc: JSONContent, forTabTitle = false): string {
   }
 
   walk(doc)
+  if (preserveWhitespace) return parts.join('').replace(/\n$/, '')
   return parts.join('').replace(/\n{3,}/g, '\n\n').trim()
 }
 
@@ -131,7 +132,7 @@ export function toMarkdown(doc: JSONContent): string {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
 }
 
-function exportFileName(title: string, extension: string) {
+export function exportFileName(title: string, extension: string) {
   // Windows 파일 이름에는 ASCII 제어 문자를 쓸 수 없습니다.
   // eslint-disable-next-line no-control-regex
   const filename = Array.from(title.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_'))
