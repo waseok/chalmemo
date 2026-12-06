@@ -1,4 +1,5 @@
 import { TableKit } from '@tiptap/extension-table'
+import Bold from '@tiptap/extension-bold'
 import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
 import TaskItem from '@tiptap/extension-task-item'
@@ -62,6 +63,7 @@ export interface EditorApi {
   toggleTask: () => void
   focusFind: (query: string) => void
   getJSON: () => JSONContent
+  getHTML: () => string
   getText: () => string
   getCopyText: () => string
 }
@@ -117,7 +119,9 @@ export function MemoEditor({
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
         link: false,
+        bold: false,
       }),
+      Bold.extend({ addKeyboardShortcuts: () => ({}) }),
       Link.configure({
         openOnClick: false,
         autolink: true,
@@ -446,6 +450,7 @@ export function MemoEditor({
         findFn?.(query, false, false, true, false, true, false)
       },
       getJSON: () => editor.getJSON(),
+      getHTML: () => editor.getHTML(),
       getText: () => editor.getText(),
       getCopyText: () => toPlainText(editor.getJSON()),
     }

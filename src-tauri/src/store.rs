@@ -20,6 +20,8 @@ pub struct Tab {
     pub title: String,
     #[serde(default)]
     pub manual_title: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_path: Option<String>,
     pub content: Value,
     pub order: u32,
     /// 탭별 포스트잇 색. None이면 기존 전역 설정 색을 사용
@@ -96,6 +98,7 @@ impl Default for AppState {
                 id,
                 title: "메모 1".into(),
                 manual_title: Some(false),
+                file_path: None,
                 content: empty_doc(),
                 order: 0,
                 paper_color: None,

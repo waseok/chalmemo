@@ -45,6 +45,22 @@ body {
   transform: scale(0.98);
 }
 
+.file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--memo-border);
+}
+
+.file-actions .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+
 @media (max-width: 390px) {
   .titlebar button {
     padding-inline: 3px !important;
@@ -68,6 +84,7 @@ body {
 
 @media print {
   .titlebar,
+  .file-actions,
   footer,
   .chip {
     display: none !important;
@@ -84,10 +101,19 @@ body {
 
 .tab-color {
   position: relative;
-  flex: 0 0 14px;
-  height: 14px;
-  border: 1px solid currentColor;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border: 1px solid var(--memo-border);
   border-radius: 4px;
+}
+
+.tab-color-swatch {
+  width: 9px;
+  height: 9px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
 }
 
 .tab-color select {
